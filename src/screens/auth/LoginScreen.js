@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { AuthContext } from '../../context/AuthContext'; // Ensure this path is correct
+import { center } from '@turf/turf';
 
 const { width } = Dimensions.get('window');
 
@@ -37,7 +38,7 @@ const LoginScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView 
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "android" ? "padding" : "height"}
         style={{ flex: 1 }}
       >
         {/* Header Row */}
@@ -129,7 +130,7 @@ const LoginScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: { 
     flex: 1, 
-    backgroundColor: '#F9FAFB' 
+    backgroundColor: 'rgba(255, 255, 255, 1)' 
   },
   headerRow: {
     flexDirection: 'row',
@@ -138,6 +139,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'android' ? 20 : 10,
     marginBottom: 20,
+    marginTop:20,
   },
   headerTitle: {
     fontSize: 20,
@@ -152,12 +154,13 @@ const styles = StyleSheet.create({
   },
   textContainer: {
     marginBottom: 35,
+    alignItems:'center',
   },
   title: { 
     fontSize: 26, 
     fontWeight: '700', 
-    color: '#111827', 
-    marginBottom: 10 
+    color: '#000000ff', 
+    marginBottom: 10 ,
   },
   subtitle: { 
     fontSize: 15, 

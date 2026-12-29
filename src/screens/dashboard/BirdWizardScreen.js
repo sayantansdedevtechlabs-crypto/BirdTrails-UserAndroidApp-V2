@@ -1,173 +1,241 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  View, Text, StyleSheet, TouchableOpacity, Image, FlatList, StatusBar, ActivityIndicator, Animated, Modal, ScrollView, Dimensions
+import {
+  View,
+  Text,
+  StyleSheet,
+  Image,
+  FlatList,
+  StatusBar,
+  ActivityIndicator,
+  Animated,
+  Easing,
+  Modal,
+  ScrollView,
+  Pressable,
+  AccessibilityInfo,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
-// ➤ Required Config/Data
-import { BIRD_DATA } from '../../data/birdData'; 
-import { supabase } from '../../config/supabaseClient'; 
+// Required config/data
+import { BIRD_DATA } from '../../data/birdData';
+import { supabase } from '../../config/supabaseClient';
 
-const { height: SCREEN_HEIGHT, width: SCREEN_WIDTH } = Dimensions.get('window');
-const MODAL_PADDING = 24;
-const IMAGE_WIDTH = SCREEN_WIDTH - (MODAL_PADDING * 2);
-
-// ➤ Advanced Synonyms Engine
-const DICTIONARY = {
-  sparrow: ['sparrow', 'small', 'tiny', 'tit', 'finch', 'sunbird', 'warbler', 'munia'],
-  sparrow_pigeon: ['bulbul', 'myna', 'starling', 'kingfisher', 'medium-small'],
-  pigeon_crow: ['pigeon', 'dove', 'waterhen', 'medium-large', 'koel', 'medium'],
-  crow_kite: ['crow', 'duck', 'teal', 'cormorant', 'egret', 'heron', 'moorhen'],
-  kite_plus: ['kite', 'eagle', 'stork', 'pelican', 'vulture', 'owl', 'huge', 'large'],
-  black: ['black', 'dark', 'glossy', 'slate', 'coal', 'cormorant'],
-  white: ['white', 'pale', 'snow', 'alb', 'egret'],
-  brown: ['brown', 'rufous', 'chestnut', 'tawny', 'buff', 'chocolate'],
-  grey: ['grey', 'gray', 'ash', 'lead'],
-  blue: ['blue', 'azure', 'cyan', 'indigo', 'kingfisher'],
-  green: ['green', 'olive', 'emerald', 'bee-eater'],
-  yellow: ['yellow', 'golden', 'lemon'],
-  red: ['red', 'crimson', 'scarlet', 'ruby', 'orange', 'rust', 'pink', 'rufous'],
-  water: ['water', 'pond', 'lake', 'wetland', 'marsh', 'swamp', 'river', 'aquatic', 'reed', 'mud', 'duck', 'heron'],
-  tree: ['tree', 'forest', 'wood', 'bush', 'shrub', 'canopy', 'branch', 'leaves', 'orchard'],
-  ground: ['ground', 'grass', 'field', 'terrestrial', 'meadow', 'walk', 'hop', 'mud', 'shore'],
-  flying: ['sky', 'flying', 'aerial', 'soaring', 'flight', 'overhead', 'hover']
+const COLORS = {
+  primary: '#387C44',
+  green: '#2F855A',
+  deep: '#0B1F14',
+  mint: '#DCFCE7',
+  page: '#F4F8F4',
+  sun: '#F2C14E',
+  muted: '#6B7280',
 };
 
+// Streamlined 2-step wizard (size and colour)
 const WIZARD_STEPS = [
   {
-    title: "How big was it?",
-    subtitle: "Compare it to familiar birds.",
-    key: "size",
-    type: "list", // Changed to list layout to fit long labels
+    title: 'How big was it?',
+    subtitle: 'Compare it to familiar birds.',
+    chip: 'Size',
+    key: 'size_category',
+    type: 'list',
     options: [
-      { label: "Sparrow or smaller", icon: "bird", size: 22, keyword: "sparrow" },
-      { label: "Between Sparrow & Pigeon", icon: "bird", size: 28, keyword: "sparrow_pigeon" },
-      { label: "Between Pigeon & Crow", icon: "bird", size: 36, keyword: "pigeon_crow" },
-      { label: "Between Crow & Kite", icon: "bird", size: 44, keyword: "crow_kite" },
-      { label: "Bigger than Kite", icon: "bird", size: 54, keyword: "kite_plus" }
-    ]
+      { label: 'Sparrow Sized or Smaller', icon: 'bird', size: 22, value: 'Sparrow- sized and smaller' },
+      { label: 'Myna Sized', icon: 'bird', size: 28, value: 'Myna sized and nearby' },
+      { label: 'Crow Sized', icon: 'bird', size: 36, value: 'Crow sized and nearby' },
+      { label: 'Kite Sized & Bigger', icon: 'bird', size: 44, value: 'Kite sized and bigger' },
+    ],
   },
   {
-    title: "Main Color?",
-    subtitle: "Select the most dominant shade.",
-    key: "color",
-    type: "palette",
+    title: 'Main colour?',
+    subtitle: 'Select the most dominant shade.',
+    chip: 'Colour',
+    key: 'primary_colour',
+    type: 'palette',
     options: [
-      { colorCode: "#111827", keyword: "black" },
-      { colorCode: "#FFFFFF", keyword: "white" },
-      { colorCode: "#8B4513", keyword: "brown" },
-      { colorCode: "#9CA3AF", keyword: "grey" },
-      { colorCode: "#2563EB", keyword: "blue" },
-      { colorCode: "#059669", keyword: "green" },
-      { colorCode: "#F59E0B", keyword: "yellow" },
-      { colorCode: "#DC2626", keyword: "red" }
-    ]
+      { label: 'Black', colorCode: '#111827', value: 'Black' },
+      { label: 'White', colorCode: '#FFFFFF', value: 'White', border: true },
+      { label: 'Brown', colorCode: '#8B4513', value: 'Brown' },
+      { label: 'Grey', colorCode: '#9CA3AF', value: 'Grey' },
+      { label: 'Blue', colorCode: '#2563EB', value: 'Blue' },
+      { label: 'Green', colorCode: '#059669', value: 'Green' },
+      { label: 'Yellow', colorCode: '#F59E0B', value: 'Yellow' },
+      { label: 'Red', colorCode: '#DC2626', value: 'Red' },
+    ],
   },
-  {
-    title: "Where was it?",
-    subtitle: "Habitat is a massive clue.",
-    key: "habitat",
-    type: "cards",
-    options: [
-      { label: "Water", icon: "water", size: 40, keyword: "water" },
-      { label: "Trees", icon: "pine-tree", size: 40, keyword: "tree" },
-      { label: "Ground", icon: "grass", size: 40, keyword: "ground" },
-      { label: "Sky", icon: "cloud", size: 40, keyword: "flying" }
-    ]
-  }
 ];
 
-const BirdIdWizardScreen = ({ navigation }) => {
-  const [currentStep, setCurrentStep] = useState(0);
-  const [answers, setAnswers] = useState({ size: null, color: null, habitat: null });
-  const [masterBirdList, setMasterBirdList] = useState([]);
-  const [isFetching, setIsFetching] = useState(true);
+/* ---------- helpers (null-safe: live data has null for empty columns) ---------- */
+const str = (v) => (v === null || v === undefined ? '' : String(v));
 
-  // ➤ Modal State
+const useReduceMotion = () => {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((v) => mounted && setReduce(v));
+    return () => { mounted = false; };
+  }, []);
+  return reduce;
+};
+
+const PressScale = ({ onPress, style, children, label, disabled }) => {
+  const s = useRef(new Animated.Value(1)).current;
+  const to = (x) => Animated.spring(s, { toValue: x, useNativeDriver: true, speed: 30, bounciness: 5 }).start();
+  return (
+    <Pressable onPress={onPress} disabled={disabled} onPressIn={() => to(0.97)} onPressOut={() => to(1)} accessibilityRole="button" accessibilityLabel={label}>
+      <Animated.View style={[style, { transform: [{ scale: s }] }]}>{children}</Animated.View>
+    </Pressable>
+  );
+};
+
+const Fade = ({ height = '65%' }) => (
+  <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height }}>
+    {Array.from({ length: 12 }).map((_, i) => (
+      <View key={i} style={{ flex: 1, backgroundColor: `rgba(11,31,20,${(((i + 1) / 12) ** 1.6 * 0.88).toFixed(3)})` }} />
+    ))}
+  </View>
+);
+
+const iucnStyle = (status) => {
+  const t = str(status);
+  if (t.includes('Least Concern')) return { bg: '#DCFCE7', text: '#166534' };
+  if (t.includes('Near Threatened')) return { bg: '#FEF3C7', text: '#92400E' };
+  if (/Vulnerable|Endangered/.test(t)) return { bg: '#FEE2E2', text: '#B91C1C' };
+  return { bg: '#F1F5F9', text: '#475569' };
+};
+
+/* Every photo a bird has, as image sources */
+const getBirdPhotos = (bird) => {
+  if (!bird) return [];
+  const out = [];
+  if (Array.isArray(bird.photos)) {
+    bird.photos.forEach((p) => {
+      const url = typeof p === 'string' ? p : p && p.url;
+      if (url) out.push({ uri: url });
+    });
+  }
+  if (out.length === 0 && bird.image_url) out.push({ uri: bird.image_url });
+  if (out.length === 0 && bird.image) {
+    out.push(typeof bird.image === 'string' && bird.image.startsWith('http') ? { uri: bird.image } : bird.image);
+  }
+  return out;
+};
+const firstPhoto = (bird) => getBirdPhotos(bird)[0] || null;
+
+/* Photo with a placeholder (replaces the old placeholder-image web link) */
+const BirdImage = ({ source, style, iconSize = 30, resizeMode = 'cover' }) => {
+  const [failed, setFailed] = useState(false);
+  if (!source || failed) {
+    return (
+      <View style={[style, styles.imagePlaceholder]}>
+        <MaterialCommunityIcons name="bird" size={iconSize} color="rgba(255,255,255,0.7)" />
+      </View>
+    );
+  }
+  return <Image source={source} style={style} resizeMode={resizeMode} onError={() => setFailed(true)} />;
+};
+
+const BirdIdWizardScreen = ({ navigation }) => {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const reduce = useReduceMotion();
+
+  const [currentStep, setCurrentStep] = useState(0);
+  const [answers, setAnswers] = useState({ size_category: null, primary_colour: null });
+  const [searchResults, setSearchResults] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+
+  // Preview sheet
   const [previewBird, setPreviewBird] = useState(null);
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
 
-  // ➤ Animations
+  // Animations
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const slideAnim = useRef(new Animated.Value(0)).current;
+  const busy = useRef(false); // ignores extra taps while a step is changing
 
-  useEffect(() => {
-    const fetchBirds = async () => {
-      try {
-        const { data: onlineBirds, error } = await supabase.from('birds').select('*').limit(1000);
-        if (error) throw error; 
-
-        const onlineNames = new Set((onlineBirds || []).map(b => b.common_name?.toLowerCase().trim()));
-        const fallbackLocalBirds = BIRD_DATA.filter(b => !onlineNames.has(b.common_name?.toLowerCase().trim()));
-        
-        const combined = [...(onlineBirds || []), ...fallbackLocalBirds].map(b => ({
-          ...b,
-          searchString: Object.values(b || {}).join(' ').toLowerCase()
-        }));
-        setMasterBirdList(combined);
-      } catch (err) {
-        console.warn("Using offline local bird data for wizard.");
-        const offlineData = BIRD_DATA.map(b => ({
-            ...b,
-            searchString: Object.values(b || {}).join(' ').toLowerCase()
-        }));
-        setMasterBirdList(offlineData);
-      } finally {
-        setIsFetching(false);
-      }
-    };
-    fetchBirds();
-  }, []);
+  const modalPad = 24;
+  const sheetImageWidth = width - modalPad * 2;
+  const onResults = currentStep >= WIZARD_STEPS.length;
 
   const animateTransition = (nextStepCallback) => {
+    if (reduce) { nextStepCallback(); return; }
     Animated.parallel([
       Animated.timing(fadeAnim, { toValue: 0, duration: 150, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: -20, duration: 150, useNativeDriver: true })
+      Animated.timing(slideAnim, { toValue: -20, duration: 150, useNativeDriver: true }),
     ]).start(() => {
       nextStepCallback();
       slideAnim.setValue(20);
       Animated.parallel([
         Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
-        Animated.spring(slideAnim, { toValue: 0, friction: 8, tension: 50, useNativeDriver: true })
+        Animated.spring(slideAnim, { toValue: 0, friction: 8, tension: 50, useNativeDriver: true }),
       ]).start();
     });
   };
 
-  const handleSelect = (key, keyword) => {
-    setAnswers(prev => ({ ...prev, [key]: keyword }));
-    if (currentStep < WIZARD_STEPS.length) {
-      setTimeout(() => animateTransition(() => setCurrentStep(prev => prev + 1)), 300);
+  const handleSelect = async (key, value) => {
+    if (busy.current) return;
+    busy.current = true;
+    const updatedAnswers = { ...answers, [key]: value };
+    setAnswers(updatedAnswers);
+
+    if (currentStep < WIZARD_STEPS.length - 1) {
+      setTimeout(() => animateTransition(() => { setCurrentStep((prev) => prev + 1); busy.current = false; }), 300);
+    } else {
+      // Last step reached: search and show the results
+      setIsSearching(true);
+      setTimeout(() => animateTransition(() => { setCurrentStep((prev) => prev + 1); busy.current = false; }), 300);
+      await executeQuery(updatedAnswers);
+    }
+  };
+
+  // Cross-table query: filter the wizard directory, then fetch full profiles from `birds`
+  const executeQuery = async (currentAnswers) => {
+    try {
+      let wizardQuery = supabase.from('bird_wizard_directory').select('common_name');
+      if (currentAnswers.size_category) wizardQuery = wizardQuery.eq('size_category', currentAnswers.size_category);
+      if (currentAnswers.primary_colour) wizardQuery = wizardQuery.eq('primary_colour', currentAnswers.primary_colour);
+
+      const { data: wizardData, error: wizardError } = await wizardQuery;
+      if (wizardError) throw wizardError;
+
+      if (!wizardData || wizardData.length === 0) {
+        setSearchResults([]);
+        setIsSearching(false);
+        return;
+      }
+
+      const matchedNames = wizardData.map((item) => item.common_name);
+      const { data: fullBirdsData, error: birdsError } = await supabase.from('birds').select('*').in('common_name', matchedNames);
+      if (birdsError) throw birdsError;
+
+      setSearchResults(fullBirdsData || []);
+    } catch (err) {
+      console.warn('Cross-table query failed, falling back to local data:', err);
+      const filtered = BIRD_DATA.filter((b) => !currentAnswers.size_category || b.size_approx?.includes(currentAnswers.size_category));
+      setSearchResults(filtered);
+    } finally {
+      setIsSearching(false);
     }
   };
 
   const handleBack = () => {
-    if (currentStep === 0) {
-        navigation.goBack();
-    } else {
-        animateTransition(() => setCurrentStep(prev => prev - 1));
-    }
+    if (currentStep === 0) navigation.goBack();
+    else animateTransition(() => setCurrentStep((prev) => prev - 1));
   };
 
   const handleRestart = () => {
-    setAnswers({ size: null, color: null, habitat: null });
+    busy.current = false;
+    setAnswers({ size_category: null, primary_colour: null });
+    setSearchResults([]);
     animateTransition(() => setCurrentStep(0));
   };
 
-  // ➤ INTELLIGENT PHOTO EXTRACTION (Fixes Offline Crash)
-  const getPhotos = (bird) => {
-    if (!bird) return [];
-    if (bird.photos && bird.photos.length > 0) {
-        return bird.photos.map(p => ({ source: { uri: p.url }, gender: p.gender }));
-    }
-    if (bird.image_url) {
-        return [{ source: { uri: bird.image_url }, gender: 'Unknown' }];
-    }
-    if (bird.image) {
-        const isRemote = typeof bird.image === 'string' && bird.image.startsWith('http');
-        return [{ source: isRemote ? { uri: bird.image } : bird.image, gender: 'Unknown' }];
-    }
-    return [{ source: { uri: 'https://via.placeholder.com/400?text=No+Image' }, gender: 'No Image' }];
+  const goToStep = (index) => {
+    busy.current = false;
+    animateTransition(() => setCurrentStep(index));
   };
 
   const openPreviewModal = (bird) => {
@@ -176,466 +244,390 @@ const BirdIdWizardScreen = ({ navigation }) => {
     setIsModalVisible(true);
   };
 
-  const onImageScrollEnd = (event) => {
-    const index = Math.round(event.nativeEvent.contentOffset.x / IMAGE_WIDTH);
-    if (index >= 0) setActiveImageIndex(index);
+  const logBird = (bird) => navigation.navigate('AddDetails', { bird });
+
+  /* ---------- header ---------- */
+  const answerLabel = (key) => {
+    const step = WIZARD_STEPS.find((s) => s.key === key);
+    const opt = step && step.options.find((o) => o.value === answers[key]);
+    return opt ? opt.label : null;
   };
 
-  const getResults = () => {
-    const scoredBirds = masterBirdList.map(bird => {
-      let score = 0;
-      let cluesMatched = 0;
-      const str = bird.searchString;
+  const renderHeader = () => (
+    <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      <MaterialCommunityIcons name="auto-fix" size={190} color="rgba(255,255,255,0.05)" style={styles.watermark} />
 
-      // 1. INTELLIGENT NUMERICAL SIZE MATCHING
-      if (answers.size) {
-        let sizeMatched = false;
-        const sizeStr = bird.size_approx || bird.size || '';
-        const numbers = sizeStr.match(/\d+/g); // Extract numbers (e.g. "14-16" -> [14, 16])
-        
-        if (numbers && numbers.length > 0) {
-           // Get average size if it's a range
-           const avgSize = numbers.reduce((a, b) => parseInt(a) + parseInt(b), 0) / numbers.length;
-           
-           if (answers.size === 'sparrow' && avgSize <= 16) sizeMatched = true;
-           else if (answers.size === 'sparrow_pigeon' && avgSize > 16 && avgSize <= 25) sizeMatched = true;
-           else if (answers.size === 'pigeon_crow' && avgSize > 25 && avgSize <= 42) sizeMatched = true;
-           else if (answers.size === 'crow_kite' && avgSize > 42 && avgSize <= 60) sizeMatched = true;
-           else if (answers.size === 'kite_plus' && avgSize > 60) sizeMatched = true;
-        }
+      <View style={styles.headerTop}>
+        <Pressable onPress={handleBack} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8}
+          android_ripple={{ color: 'rgba(255,255,255,0.3)', borderless: true }}>
+          <MaterialCommunityIcons name="arrow-left" size={24} color="#fff" />
+        </Pressable>
 
-        // Fallback to keyword matching if numerical parsing fails
-        if (!sizeMatched) {
-            const terms = DICTIONARY[answers.size] || [];
-            sizeMatched = terms.some(t => str.includes(t));
-        }
+        <View style={styles.progressRow} accessibilityLabel={`Step ${Math.min(currentStep + 1, WIZARD_STEPS.length + 1)} of ${WIZARD_STEPS.length + 1}`}>
+          {Array.from({ length: WIZARD_STEPS.length + 1 }).map((_, idx) => (
+            <View key={idx} style={[styles.segment, idx <= currentStep && styles.segmentOn, idx === currentStep && styles.segmentCurrent]} />
+          ))}
+        </View>
 
-        if (sizeMatched) { score += 10; cluesMatched += 1; }
-      }
+        {currentStep > 0 ? (
+          <Pressable onPress={handleRestart} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Start over" hitSlop={8}
+            android_ripple={{ color: 'rgba(255,255,255,0.3)', borderless: true }}>
+            <MaterialCommunityIcons name="refresh" size={24} color="#fff" />
+          </Pressable>
+        ) : (
+          <View style={{ width: 44 }} />
+        )}
+      </View>
 
-      // 2. STANDARD KEYWORD MATCHING
-      const checkTerm = (answerKey) => {
-        if (!answers[answerKey]) return false;
-        const terms = DICTIONARY[answers[answerKey]] || [answers[answerKey]];
-        return terms.some(t => str.includes(t));
-      };
-
-      if (checkTerm('color')) { score += 15; cluesMatched += 1; } 
-      if (checkTerm('habitat')) { score += 10; cluesMatched += 1; }
-      
-      return { ...bird, matchScore: score, cluesMatched };
-    });
-
-    return scoredBirds
-      .filter(b => b.matchScore > 0)
-      .sort((a, b) => b.matchScore - a.matchScore)
-      .slice(0, 15);
-  };
-
-  const renderProgressDots = () => (
-    <View style={styles.progressRow}>
-      {WIZARD_STEPS.map((_, idx) => (
-        <View key={idx} style={[styles.dot, currentStep === idx && styles.activeDot, currentStep > idx && styles.completedDot]} />
-      ))}
-      <View style={[styles.dot, currentStep === WIZARD_STEPS.length && styles.activeDot]} />
+      {!onResults ? (
+        <View style={styles.headerText}>
+          <Text style={styles.kicker}>Step {currentStep + 1} of {WIZARD_STEPS.length}</Text>
+          <Text style={styles.mainQuestion}>{WIZARD_STEPS[currentStep].title}</Text>
+          <Text style={styles.subQuestion}>{WIZARD_STEPS[currentStep].subtitle}</Text>
+        </View>
+      ) : (
+        <View style={styles.headerText}>
+          <Text style={styles.kicker}>Wizard results</Text>
+          <Text style={styles.mainQuestion}>{isSearching ? 'Searching…' : searchResults.length === 0 ? 'No matches' : `${searchResults.length} possible ${searchResults.length === 1 ? 'match' : 'matches'}`}</Text>
+          <View style={styles.answerChips}>
+            {WIZARD_STEPS.map((s, i) => (
+              <Pressable key={s.key} style={styles.answerChip} onPress={() => goToStep(i)} accessibilityRole="button" accessibilityLabel={`Change ${s.chip}`}>
+                <Text style={styles.answerChipText}>{s.chip}: {answerLabel(s.key) || 'Any'}</Text>
+                <MaterialCommunityIcons name="pencil" size={12} color={COLORS.sun} />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
     </View>
   );
 
+  /* ---------- steps ---------- */
   const renderOptions = () => {
     const stepData = WIZARD_STEPS[currentStep];
 
-    // ➤ LIST VIEW FOR SIZE (Allows long text without wrapping weirdly)
-    if (stepData.type === "list") {
-       return (
-         <View style={styles.listContainer}>
-            {stepData.options.map((opt, index) => {
-              const isSelected = answers[stepData.key] === opt.keyword;
-              return (
-                <TouchableOpacity key={index} activeOpacity={0.8} style={[styles.rowCard, isSelected && styles.cardSelected]} onPress={() => handleSelect(stepData.key, opt.keyword)}>
-                  <View style={[styles.rowIconBox, isSelected && styles.iconBoxSelected]}>
-                    <MaterialCommunityIcons name={opt.icon} size={opt.size} color={isSelected ? "#fff" : "#2F855A"} />
-                  </View>
-                  <Text style={[styles.rowCardLabel, isSelected && styles.cardLabelSelected]}>{opt.label}</Text>
-                </TouchableOpacity>
-              )
-            })}
-         </View>
-       );
-    }
-
-    if (stepData.type === "cards") {
+    if (stepData.type === 'list') {
       return (
-        <View style={styles.cardsContainer}>
-          {stepData.options.map((opt, index) => {
-            const isSelected = answers[stepData.key] === opt.keyword;
+        <View style={styles.listContainer}>
+          {stepData.options.map((opt) => {
+            const isSelected = answers[stepData.key] === opt.value;
             return (
-              <TouchableOpacity key={index} activeOpacity={0.8} style={[styles.card, isSelected && styles.cardSelected]} onPress={() => handleSelect(stepData.key, opt.keyword)}>
-                <View style={[styles.iconBox, isSelected && styles.iconBoxSelected]}>
-                  <MaterialCommunityIcons name={opt.icon} size={opt.size} color={isSelected ? "#fff" : "#2F855A"} />
+              <PressScale key={opt.value} label={opt.label} onPress={() => handleSelect(stepData.key, opt.value)} style={[styles.rowCard, isSelected && styles.cardSelected]}>
+                <View style={[styles.rowIconBox, isSelected && styles.iconBoxSelected]}>
+                  <MaterialCommunityIcons name={opt.icon} size={opt.size} color={isSelected ? '#fff' : COLORS.green} />
                 </View>
-                <Text style={[styles.cardLabel, isSelected && styles.cardLabelSelected]}>{opt.label}</Text>
-              </TouchableOpacity>
+                <Text style={[styles.rowCardLabel, isSelected && styles.cardLabelSelected]}>{opt.label}</Text>
+                {isSelected ? <MaterialCommunityIcons name="check-circle" size={24} color={COLORS.green} /> : <MaterialCommunityIcons name="chevron-right" size={22} color="#9CA3AF" />}
+              </PressScale>
             );
           })}
         </View>
       );
     }
 
-    if (stepData.type === "palette") {
-      return (
-        <View style={styles.paletteContainer}>
-          {stepData.options.map((opt, index) => {
-            const isSelected = answers[stepData.key] === opt.keyword;
-            const isWhite = opt.colorCode === "#FFFFFF";
-            return (
-              <TouchableOpacity key={index} activeOpacity={0.9} style={[styles.colorRing, isSelected ? { borderColor: opt.colorCode } : { borderColor: 'transparent' }, isWhite && isSelected && { borderColor: '#D1D5DB' }]} onPress={() => handleSelect(stepData.key, opt.keyword)}>
+    const swatchBox = (width - 40 - 3 * 12) / 4;
+    return (
+      <View style={styles.paletteContainer}>
+        {stepData.options.map((opt) => {
+          const isSelected = answers[stepData.key] === opt.value;
+          const isWhite = opt.colorCode === '#FFFFFF';
+          return (
+            <PressScale key={opt.value} label={opt.label} onPress={() => handleSelect(stepData.key, opt.value)} style={{ width: swatchBox, alignItems: 'center' }}>
+              <View style={[styles.colorRing, { borderColor: isSelected ? (isWhite ? '#D1D5DB' : opt.colorCode) : 'transparent' }]}>
                 <View style={[styles.colorFill, { backgroundColor: opt.colorCode, borderWidth: isWhite ? 1 : 0, borderColor: '#E5E7EB' }]}>
-                  {isSelected && <MaterialCommunityIcons name="check" size={28} color={isWhite ? "#111827" : "#fff"} />}
+                  {isSelected ? <MaterialCommunityIcons name="check" size={28} color={isWhite ? '#111827' : '#fff'} /> : null}
                 </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      );
-    }
+              </View>
+              <Text style={[styles.swatchLabel, isSelected && { color: COLORS.deep, fontWeight: '800' }]}>{opt.label}</Text>
+            </PressScale>
+          );
+        })}
+      </View>
+    );
   };
 
+  /* ---------- results ---------- */
   const renderResults = () => {
-    const results = getResults();
-
-    if (results.length === 0) {
+    if (isSearching) {
       return (
-        <View style={styles.emptyState}>
-          <MaterialCommunityIcons name="telescope" size={80} color="#D1D5DB" />
-          <Text style={styles.emptyTitle}>Elusive Bird</Text>
-          <Text style={styles.emptySub}>We couldn't find a perfect match. Try broadening your criteria or checking your connection.</Text>
-          <TouchableOpacity style={styles.restartBtnLarge} onPress={handleRestart}>
-            <Text style={styles.restartBtnText}>Try Again</Text>
-          </TouchableOpacity>
+        <View style={styles.loader}>
+          <ActivityIndicator size="large" color={COLORS.green} />
+          <Text style={styles.loaderText}>Searching the database…</Text>
         </View>
       );
     }
 
-    const topMatch = results[0];
-    const runnersUp = results.slice(1);
+    if (searchResults.length === 0) {
+      return (
+        <View style={styles.emptyState}>
+          <View style={styles.emptyIcon}>
+            <MaterialCommunityIcons name="telescope" size={40} color={COLORS.primary} />
+          </View>
+          <Text style={styles.emptyTitle}>No exact matches</Text>
+          <Text style={styles.emptySub}>No birds matched this exact size and colour combination. Try changing one of your answers.</Text>
+          <Pressable style={styles.restartBtnLarge} onPress={handleRestart} accessibilityRole="button">
+            <MaterialCommunityIcons name="refresh" size={18} color="#fff" />
+            <Text style={styles.restartBtnText}>Try again</Text>
+          </Pressable>
+        </View>
+      );
+    }
+
+    const topMatch = searchResults[0];
+    const runnersUp = searchResults.slice(1);
+    const topPhoto = firstPhoto(topMatch);
 
     return (
       <FlatList
         data={runnersUp}
-        keyExtractor={item => item.id.toString()}
-        contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
+        keyExtractor={(item, index) => (item.id !== undefined && item.id !== null ? String(item.id) : `bird-${index}`)}
+        contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 40 }}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
-          <View style={{ marginBottom: 25 }}>
-            <Text style={styles.resultsHeaderTitle}>#1 Best Match</Text>
-            
-            <TouchableOpacity activeOpacity={0.9} style={styles.heroCard} onPress={() => navigation.navigate('AddDetails', { bird: topMatch })}>
-              <Image source={topMatch.image_url ? { uri: topMatch.image_url } : { uri: 'https://ui-avatars.com/api/?name=No+Image&background=F3F4F6&color=9CA3AF&size=400' }} style={styles.heroImage} />
-              
-              <TouchableOpacity style={styles.heroInfoBtn} onPress={() => openPreviewModal(topMatch)}>
-                  <MaterialCommunityIcons name="information-outline" size={26} color="#fff" />
-              </TouchableOpacity>
+          <View style={{ marginBottom: 12 }}>
+            <Text style={styles.resultsHeaderTitle}>Best match</Text>
 
-              <View style={styles.heroOverlay}>
-                <View style={styles.heroBadge}>
-                  <MaterialCommunityIcons name="star-shooting" size={14} color="#D97706" />
-                  <Text style={styles.heroBadgeText}>{topMatch.cluesMatched === 3 ? "Perfect Match (3/3)" : `High Confidence (${topMatch.cluesMatched}/3)`}</Text>
+            <View style={styles.heroCardContainer}>
+              <Pressable onPress={() => logBird(topMatch)} accessibilityRole="button" accessibilityLabel={`${topMatch.common_name}. Log this species`}>
+                <BirdImage source={topPhoto} style={styles.heroImage} iconSize={56} />
+                <Fade height="70%" />
+                <View style={styles.heroOverlay}>
+                  <View style={styles.heroBadge}>
+                    <MaterialCommunityIcons name="star-shooting" size={14} color="#B45309" />
+                    <Text style={styles.heroBadgeText}>Best match</Text>
+                  </View>
+                  <Text style={styles.heroTitle}>{topMatch.common_name}</Text>
+                  <Text style={styles.heroSub}>{topMatch.scientific_name}</Text>
+                  {topMatch.bengali_name ? <Text style={styles.heroBengali}>{topMatch.bengali_name}</Text> : null}
                 </View>
-                <Text style={styles.heroTitle}>{topMatch.common_name}</Text>
-                <Text style={styles.heroSub}>{topMatch.scientific_name}</Text>
-              </View>
-            </TouchableOpacity>
+              </Pressable>
 
-            {runnersUp.length > 0 && <Text style={styles.resultsHeaderTitle}>Runners Up</Text>}
+              <Pressable style={styles.heroInfoBtn} onPress={() => openPreviewModal(topMatch)} accessibilityRole="button" accessibilityLabel="More about this bird" hitSlop={6}>
+                <MaterialCommunityIcons name="information-outline" size={24} color="#fff" />
+              </Pressable>
+            </View>
+
+            <Pressable style={styles.logBtn} onPress={() => logBird(topMatch)} accessibilityRole="button">
+              <MaterialCommunityIcons name="pencil-plus-outline" size={20} color="#fff" />
+              <Text style={styles.logBtnText}>Log this species</Text>
+            </Pressable>
+
+            {runnersUp.length > 0 ? <Text style={[styles.resultsHeaderTitle, { marginTop: 24 }]}>Runners up</Text> : null}
           </View>
         }
-        renderItem={({ item }) => {
-          let badgeColor = "#6B7280";
-          let badgeText = "Possible Match";
-          let badgeIcon = "star-outline";
-
-          if (item.cluesMatched === 3) { badgeColor = "#059669"; badgeText = "Perfect Match"; badgeIcon = "star-check"; }
-          else if (item.cluesMatched === 2) { badgeColor = "#D97706"; badgeText = "Strong Match"; badgeIcon = "star-half-full"; }
-
-          return (
-            <TouchableOpacity activeOpacity={0.8} style={styles.listCard} onPress={() => navigation.navigate('AddDetails', { bird: item })}>
-              <Image source={item.image_url ? { uri: item.image_url } : { uri: 'https://ui-avatars.com/api/?name=?&background=F3F4F6&color=9CA3AF&size=100' }} style={styles.listImage} />
-              <View style={{ flex: 1, marginLeft: 16 }}>
-                <Text style={styles.listTitle}>{item.common_name}</Text>
-                <Text style={styles.listSub}>{item.scientific_name}</Text>
-                <View style={[styles.smallBadge, { backgroundColor: `${badgeColor}15` }]}>
-                  <MaterialCommunityIcons name={badgeIcon} size={12} color={badgeColor} />
-                  <Text style={[styles.smallBadgeText, { color: badgeColor }]}>{badgeText}</Text>
-                </View>
+        renderItem={({ item }) => (
+          <View style={styles.listCard}>
+            <Pressable style={styles.listCardTouchable} onPress={() => logBird(item)} accessibilityRole="button" accessibilityLabel={`${item.common_name}. Log this species`}
+              android_ripple={{ color: 'rgba(56,124,68,0.1)' }}>
+              <BirdImage source={firstPhoto(item)} style={styles.listImage} iconSize={26} />
+              <View style={{ flex: 1, marginLeft: 14 }}>
+                <Text style={styles.listTitle} numberOfLines={1}>{item.common_name}</Text>
+                <Text style={styles.listSub} numberOfLines={1}>{item.scientific_name}</Text>
+                {item.bengali_name ? <Text style={styles.bengaliText} numberOfLines={1}>{item.bengali_name}</Text> : null}
               </View>
-              
-              <TouchableOpacity style={styles.listInfoBtn} onPress={() => openPreviewModal(item)}>
-                  <MaterialCommunityIcons name="information-outline" size={24} color="#2F855A" />
-              </TouchableOpacity>
-            </TouchableOpacity>
-          );
-        }}
+            </Pressable>
+            <Pressable style={styles.listInfoBtn} onPress={() => openPreviewModal(item)} accessibilityRole="button" accessibilityLabel={`More about ${item.common_name}`} hitSlop={6}>
+              <MaterialCommunityIcons name="information-outline" size={24} color={COLORS.green} />
+            </Pressable>
+          </View>
+        )}
       />
     );
   };
 
+  /* ---------- preview sheet ---------- */
+  const previewPhotos = getBirdPhotos(previewBird);
+  const iucn = iucnStyle(previewBird && previewBird.iucn_status);
+
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FAFAFA" />
-      <View style={styles.header}>
-        <TouchableOpacity onPress={handleBack} style={styles.headerBtn}><MaterialCommunityIcons name="arrow-left" size={24} color="#111827" /></TouchableOpacity>
-        {renderProgressDots()}
-        <TouchableOpacity onPress={handleRestart} style={styles.headerBtn}>{currentStep > 0 ? <MaterialCommunityIcons name="refresh" size={24} color="#111827" /> : <View style={{width: 24}}/>}</TouchableOpacity>
-      </View>
+      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+      {renderHeader()}
 
-      {isFetching ? (
-        <View style={styles.loader}>
-          <ActivityIndicator size="large" color="#2F855A" />
-          <Text style={styles.loaderText}>Syncing Field Guide...</Text>
-        </View>
-      ) : (
-        <Animated.View style={[{ flex: 1, opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-          {currentStep < WIZARD_STEPS.length ? (
-            <View style={styles.questionSection}>
-              <Text style={styles.mainQuestion}>{WIZARD_STEPS[currentStep].title}</Text>
-              <Text style={styles.subQuestion}>{WIZARD_STEPS[currentStep].subtitle}</Text>
-              {renderOptions()}
-            </View>
-          ) : (
-            <View style={styles.resultsSection}>
-               <View style={styles.resultsHeader}>
-                 <Text style={styles.resultsTitle}>Wizard Results</Text>
-                 <Text style={styles.resultsSubtitle}>Based on your observations</Text>
-               </View>
-               {renderResults()}
-            </View>
-          )}
-        </Animated.View>
-      )}
+      <Animated.View style={{ flex: 1, opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
+        {!onResults ? (
+          <ScrollView contentContainerStyle={[styles.questionSection, { paddingBottom: insets.bottom + 30 }]} showsVerticalScrollIndicator={false}>
+            {renderOptions()}
+          </ScrollView>
+        ) : (
+          <View style={{ flex: 1 }}>{renderResults()}</View>
+        )}
+      </Animated.View>
 
-      {/* ➤ DETAIL PREVIEW MODAL (FULL DETAILS) */}
-      <Modal visible={isModalVisible} transparent={true} animationType="slide" onRequestClose={() => setIsModalVisible(false)}>
+      {/* DETAIL PREVIEW SHEET */}
+      <Modal visible={isModalVisible} transparent animationType="slide" onRequestClose={() => setIsModalVisible(false)} statusBarTranslucent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setIsModalVisible(false)} accessibilityLabel="Close" />
+          <View style={[styles.modalContent, { height: height * 0.85, paddingBottom: insets.bottom + 14 }]}>
             <View style={styles.modalDragHandle} />
-            <TouchableOpacity style={styles.closeModalBtn} onPress={() => setIsModalVisible(false)}>
-               <MaterialCommunityIcons name="close-circle" size={30} color="#9CA3AF" />
-            </TouchableOpacity>
+            <Pressable style={styles.closeModalBtn} onPress={() => setIsModalVisible(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
+              <MaterialCommunityIcons name="close-circle" size={30} color="#9CA3AF" />
+            </Pressable>
 
-            {previewBird && (
+            {previewBird ? (
               <>
-                <ScrollView style={styles.modalScrollView} showsVerticalScrollIndicator={false}>
-                  
-                  {/* ➤ SWIPEABLE HERO IMAGE GALLERY */}
-                  <View style={styles.imageGalleryContainer}>
-                    <FlatList
-                       data={getPhotos(previewBird)}
-                       horizontal
-                       pagingEnabled
-                       showsHorizontalScrollIndicator={false}
-                       keyExtractor={(item, index) => index.toString()}
-                       onMomentumScrollEnd={onImageScrollEnd}
-                       getItemLayout={(data, index) => ({ length: IMAGE_WIDTH, offset: IMAGE_WIDTH * index, index })}
-                       bounces={false}
-                       renderItem={({ item }) => (
-                         <View style={styles.imageSlide}>
-                           <Image 
-                             source={item.source} 
-                             style={styles.previewImage} 
-                             resizeMode="contain" 
-                           />
-                           {item.gender && item.gender !== 'Unknown' && item.gender !== 'No Image' && (
-                             <View style={styles.genderBadge}>
-                               <Text style={styles.genderBadgeText}>{item.gender}</Text>
-                             </View>
-                           )}
-                         </View>
-                       )}
-                    />
-                    
-                    {getPhotos(previewBird).length > 1 && (
-                       <View style={styles.paginationContainer}>
-                         {getPhotos(previewBird).map((_, index) => (
-                            <View 
-                              key={index} 
-                              style={[styles.dot, activeImageIndex === index ? styles.activeDot : null]} 
-                            />
-                         ))}
-                       </View>
+                <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+                  <View style={[styles.imageGalleryContainer, { width: sheetImageWidth }]}>
+                    {previewPhotos.length > 0 ? (
+                      <FlatList
+                        data={previewPhotos}
+                        horizontal
+                        pagingEnabled
+                        showsHorizontalScrollIndicator={false}
+                        keyExtractor={(_, i) => `p-${i}`}
+                        onMomentumScrollEnd={(e) => setActiveImageIndex(Math.round(e.nativeEvent.contentOffset.x / sheetImageWidth))}
+                        getItemLayout={(_, index) => ({ length: sheetImageWidth, offset: sheetImageWidth * index, index })}
+                        renderItem={({ item }) => (
+                          <View style={{ width: sheetImageWidth, height: 230 }}>
+                            <BirdImage source={item} style={{ width: '100%', height: '100%' }} resizeMode="contain" iconSize={56} />
+                          </View>
+                        )}
+                      />
+                    ) : (
+                      <BirdImage source={null} style={{ width: '100%', height: '100%' }} iconSize={56} />
                     )}
+                    {previewPhotos.length > 1 ? (
+                      <View style={styles.dotsRow} pointerEvents="none">
+                        {previewPhotos.map((_, i) => <View key={i} style={[styles.photoDot, activeImageIndex === i && styles.photoDotActive]} />)}
+                      </View>
+                    ) : null}
                   </View>
 
                   <Text style={styles.previewCommonName}>{previewBird.common_name}</Text>
                   {previewBird.bengali_name ? <Text style={styles.previewBengaliName}>{previewBird.bengali_name}</Text> : null}
                   <Text style={styles.previewSciName}>{previewBird.scientific_name}</Text>
 
-                  {/* Status Badges Row */}
                   <View style={styles.badgeRow}>
-                    <View style={[styles.badge, { backgroundColor: '#ECFDF5' }]}><Text style={[styles.badgeText, { color: '#065F46' }]}>{previewBird.status || 'Status Unknown'}</Text></View>
-                    <View style={[styles.badge, { backgroundColor: '#FEF2F2' }]}><Text style={[styles.badgeText, { color: '#991B1B' }]}>IUCN: {previewBird.iucn_status ? previewBird.iucn_status.split('(')[0].trim() : 'N/A'}</Text></View>
+                    <View style={[styles.badge, { backgroundColor: iucn.bg }]}><Text style={[styles.badgeText, { color: iucn.text }]}>{previewBird.iucn_status || 'Status unknown'}</Text></View>
+                    <View style={[styles.badge, { backgroundColor: '#FEF2F2' }]}><Text style={[styles.badgeText, { color: '#991B1B' }]}>{previewBird.wpa_schedule || 'WPA: N/A'}</Text></View>
                   </View>
 
-                  <View style={styles.divider} />
-
-                  {/* Scientific Stats Grid */}
                   <View style={styles.statsGrid}>
-                    <View style={styles.statItem}><Text style={styles.statLabel}>Family</Text><Text style={styles.statValue}>{previewBird.family || 'N/A'}</Text></View>
-                    <View style={styles.statItem}><Text style={styles.statLabel}>Category</Text><Text style={styles.statValue}>{previewBird.category || 'N/A'}</Text></View>
-                    <View style={styles.statItem}><Text style={styles.statLabel}>Size Approx</Text><Text style={styles.statValue}>{previewBird.size_approx || previewBird.size || 'N/A'}</Text></View>
-                    <View style={styles.statItem}><Text style={styles.statLabel}>WPA Schedule</Text><Text style={styles.statValue}>{previewBird.wpa_schedule || 'N/A'}</Text></View>
+                    {[
+                      ['family-tree', 'Family', previewBird.family],
+                      ['tag-outline', 'Category', previewBird.category],
+                      ['ruler', 'Size', previewBird.size_approx],
+                      ['airplane', 'Status', previewBird.status],
+                    ].map(([icon, label, value]) => (
+                      <View key={label} style={styles.statItem}>
+                        <MaterialCommunityIcons name={icon} size={18} color={COLORS.primary} />
+                        <Text style={styles.statLabel}>{label}</Text>
+                        <Text style={styles.statValue} numberOfLines={2}>{value || 'N/A'}</Text>
+                      </View>
+                    ))}
                   </View>
 
                   <Text style={styles.sectionTitle}>About</Text>
                   <Text style={styles.descriptionText}>{previewBird.description || 'No description available.'}</Text>
-
-                  {previewBird.male_description ? (
-                    <View style={styles.detailBlock}>
-                      <Text style={styles.sectionTitle}>Male Appearance</Text>
-                      <Text style={styles.descriptionText}>{previewBird.male_description}</Text>
-                    </View>
-                  ) : null}
-
-                  {previewBird.female_description ? (
-                    <View style={styles.detailBlock}>
-                      <Text style={styles.sectionTitle}>Female Appearance</Text>
-                      <Text style={styles.descriptionText}>{previewBird.female_description}</Text>
-                    </View>
-                  ) : null}
-
-                  {previewBird.distribution ? (
-                    <View style={styles.detailBlock}>
-                      <Text style={styles.sectionTitle}>Distribution</Text>
-                      <Text style={styles.descriptionText}>{previewBird.distribution}</Text>
-                    </View>
-                  ) : null}
-
-                  {previewBird.similar_species ? (
-                    <View style={styles.detailBlock}>
-                      <Text style={styles.sectionTitle}>Similar Species</Text>
-                      <Text style={styles.descriptionText}>{previewBird.similar_species}</Text>
-                    </View>
-                  ) : null}
-
-                  {previewBird.note ? (
-                    <View style={[styles.detailBlock, styles.noteBox]}>
-                      <Text style={[styles.sectionTitle, { color: '#B45309' }]}>Field Notes</Text>
-                      <Text style={styles.descriptionText}>{previewBird.note}</Text>
-                    </View>
-                  ) : null}
-                  <View style={{height: 20}}/>
+                  <View style={{ height: 20 }} />
                 </ScrollView>
 
                 <View style={styles.fixedFooter}>
-                  <TouchableOpacity style={styles.selectButton} onPress={() => { setIsModalVisible(false); navigation.navigate('AddDetails', { bird: previewBird }); }}>
-                    <Text style={styles.selectButtonText}>Log this Species</Text>
-                  </TouchableOpacity>
+                  <Pressable style={styles.selectButton} onPress={() => { setIsModalVisible(false); logBird(previewBird); }} accessibilityRole="button">
+                    <MaterialCommunityIcons name="pencil-plus-outline" size={20} color="#fff" />
+                    <Text style={styles.selectButtonText}>Log this species</Text>
+                  </Pressable>
                 </View>
               </>
-            )}
+            ) : null}
           </View>
         </View>
       </Modal>
-
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FAFAFA', paddingTop: StatusBar.currentHeight || 0 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 10 },
-  headerBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
-  progressRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E5E7EB' },
-  activeDot: { width: 24, backgroundColor: '#2F855A' },
-  completedDot: { backgroundColor: '#A7F3D0' },
+  container: { flex: 1, backgroundColor: COLORS.page },
 
+  /* header */
+  header: { backgroundColor: COLORS.deep, paddingHorizontal: 20, paddingBottom: 26, borderBottomLeftRadius: 30, borderBottomRightRadius: 30, overflow: 'hidden' },
+  watermark: { position: 'absolute', right: -30, top: 30 },
+  headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headerBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', justifyContent: 'center', alignItems: 'center' },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  segment: { width: 26, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.22)' },
+  segmentOn: { backgroundColor: 'rgba(183,228,199,0.9)' },
+  segmentCurrent: { width: 38, backgroundColor: COLORS.sun },
+  headerText: { marginTop: 22 },
+  kicker: { color: COLORS.sun, fontSize: 12.5, fontWeight: '800', letterSpacing: 0.4, marginBottom: 6 },
+  mainQuestion: { fontSize: 30, fontWeight: '800', color: '#fff', letterSpacing: -0.7, lineHeight: 35 },
+  subQuestion: { fontSize: 15, color: 'rgba(255,255,255,0.78)', marginTop: 6, lineHeight: 21 },
+  answerChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  answerChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
+  answerChipText: { color: '#fff', fontSize: 12.5, fontWeight: '700' },
+
+  /* questions */
+  questionSection: { padding: 20, paddingTop: 24 },
+  listContainer: { gap: 12 },
+  rowCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 14, borderRadius: 22, borderWidth: 1.5, borderColor: '#E5EDE6', elevation: 1 },
+  cardSelected: { borderColor: COLORS.green, backgroundColor: '#F0FDF4' },
+  rowIconBox: { width: 58, height: 58, borderRadius: 20, backgroundColor: COLORS.mint, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
+  iconBoxSelected: { backgroundColor: COLORS.green },
+  rowCardLabel: { flex: 1, fontSize: 16.5, fontWeight: '800', color: COLORS.deep },
+  cardLabelSelected: { color: '#166534' },
+  paletteContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, rowGap: 22, justifyContent: 'flex-start' },
+  colorRing: { width: 68, height: 68, borderRadius: 34, borderWidth: 3, justifyContent: 'center', alignItems: 'center' },
+  colorFill: { width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center' },
+  swatchLabel: { fontSize: 13, color: COLORS.muted, fontWeight: '600', marginTop: 8 },
+
+  /* results */
   loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loaderText: { marginTop: 15, fontSize: 16, color: '#6B7280', fontWeight: '500' },
+  loaderText: { marginTop: 12, color: '#4B5563', fontSize: 14.5, fontWeight: '600' },
+  resultsHeaderTitle: { fontSize: 18, fontWeight: '800', color: COLORS.deep, letterSpacing: -0.3, marginBottom: 12 },
+  heroCardContainer: { borderRadius: 26, overflow: 'hidden', backgroundColor: COLORS.deep, elevation: 4, shadowColor: '#06180F', shadowOpacity: 0.15, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } },
+  heroImage: { width: '100%', height: 250 },
+  heroOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: 18 },
+  heroBadge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', backgroundColor: COLORS.sun, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, marginBottom: 8, gap: 5 },
+  heroBadgeText: { fontSize: 11.5, fontWeight: '800', color: '#78350F' },
+  heroTitle: { fontSize: 24, fontWeight: '800', color: '#fff', letterSpacing: -0.5 },
+  heroSub: { fontSize: 14, fontStyle: 'italic', color: 'rgba(255,255,255,0.85)', marginTop: 2 },
+  heroBengali: { fontSize: 15, color: '#B7E4C7', fontWeight: '700', marginTop: 3 },
+  heroInfoBtn: { position: 'absolute', top: 14, right: 14, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(11,31,20,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', justifyContent: 'center', alignItems: 'center' },
+  logBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 54, borderRadius: 27, backgroundColor: COLORS.primary, marginTop: 14, elevation: 4 },
+  logBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
 
-  questionSection: { flex: 1, paddingHorizontal: 24, paddingTop: 40 },
-  mainQuestion: { fontSize: 34, fontWeight: '900', color: '#111827', letterSpacing: -0.5, marginBottom: 8 },
-  subQuestion: { fontSize: 16, color: '#6B7280', marginBottom: 40, lineHeight: 24 },
+  listCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 22, marginBottom: 10, borderWidth: 1, borderColor: '#E5EDE6', overflow: 'hidden' },
+  listCardTouchable: { flex: 1, flexDirection: 'row', alignItems: 'center', padding: 12 },
+  listImage: { width: 66, height: 66, borderRadius: 18, backgroundColor: '#E5E7EB' },
+  listTitle: { fontSize: 16, fontWeight: '800', color: COLORS.deep, letterSpacing: -0.2 },
+  listSub: { fontSize: 12.5, fontStyle: 'italic', color: COLORS.muted, marginTop: 2 },
+  bengaliText: { fontSize: 13, color: COLORS.green, marginTop: 2, fontWeight: '700' },
+  listInfoBtn: { paddingHorizontal: 14, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center' },
 
-  listContainer: { flexDirection: 'column', gap: 12 },
-  rowCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 20, padding: 15, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 2, borderWidth: 2, borderColor: 'transparent' },
-  rowIconBox: { width: 60, height: 60, borderRadius: 15, backgroundColor: '#F0FDF4', justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-  rowCardLabel: { fontSize: 16, fontWeight: '700', color: '#374151', flex: 1 },
+  emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 36 },
+  emptyIcon: { width: 84, height: 84, borderRadius: 42, backgroundColor: COLORS.mint, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
+  emptyTitle: { fontSize: 21, fontWeight: '800', color: COLORS.deep },
+  emptySub: { fontSize: 14.5, color: COLORS.muted, textAlign: 'center', marginTop: 8, marginBottom: 22, lineHeight: 21 },
+  restartBtnLarge: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.primary, paddingHorizontal: 26, height: 50, borderRadius: 25 },
+  restartBtnText: { color: '#fff', fontWeight: '800', fontSize: 15.5 },
 
-  cardsContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 15 },
-  card: { width: '47%', backgroundColor: '#fff', borderRadius: 24, padding: 20, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.04, shadowRadius: 10, elevation: 3, borderWidth: 2, borderColor: 'transparent', marginBottom: 15 },
-  cardSelected: { backgroundColor: '#F0FDF4', borderColor: '#34D399', shadowOpacity: 0.08 },
-  iconBox: { height: 80, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
-  iconBoxSelected: { transform: [{ scale: 1.1 }] },
-  cardLabel: { fontSize: 16, fontWeight: '700', color: '#374151' },
-  cardLabelSelected: { color: '#065F46' },
+  imagePlaceholder: { backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center' },
 
-  paletteContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 20 },
-  colorRing: { width: 80, height: 80, borderRadius: 40, borderWidth: 3, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
-  colorFill: { width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 3 },
-
-  resultsSection: { flex: 1 },
-  resultsHeader: { padding: 24, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#F3F4F6', backgroundColor: '#fff' },
-  resultsTitle: { fontSize: 24, fontWeight: '900', color: '#111827' },
-  resultsSubtitle: { fontSize: 14, color: '#6B7280', marginTop: 4 },
-  resultsHeaderTitle: { fontSize: 18, fontWeight: '800', color: '#111827', marginBottom: 15 },
-
-  heroCard: { width: '100%', height: 280, borderRadius: 24, overflow: 'hidden', marginBottom: 30, shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.15, shadowRadius: 15, elevation: 8, backgroundColor: '#E5E7EB' },
-  heroImage: { width: '100%', height: '100%', resizeMode: 'cover' },
-  heroOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: 20, paddingTop: 40, backgroundColor: 'rgba(0,0,0,0.6)' },
-  heroBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FEF3C7', alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, marginBottom: 8 },
-  heroBadgeText: { fontSize: 12, fontWeight: '800', color: '#B45309', marginLeft: 4 },
-  heroTitle: { fontSize: 28, fontWeight: '900', color: '#fff', letterSpacing: -0.5 },
-  heroSub: { fontSize: 14, color: '#D1D5DB', fontStyle: 'italic', marginTop: 2 },
-  heroInfoBtn: { position: 'absolute', top: 15, right: 15, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
-
-  listCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 12, borderRadius: 20, marginBottom: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.03, shadowRadius: 5, elevation: 1 },
-  listImage: { width: 60, height: 60, borderRadius: 14, backgroundColor: '#F3F4F6' },
-  listTitle: { fontSize: 16, fontWeight: '800', color: '#1F2937' },
-  listSub: { fontSize: 13, color: '#9CA3AF', fontStyle: 'italic', marginTop: 2 },
-  smallBadge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginTop: 4 },
-  smallBadgeText: { fontSize: 10, fontWeight: '700', marginLeft: 4 },
-  listInfoBtn: { padding: 10, backgroundColor: '#F0FDF4', borderRadius: 20, marginLeft: 'auto' },
-
-  emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
-  emptyTitle: { fontSize: 24, fontWeight: '900', color: '#111827', marginTop: 20 },
-  emptySub: { fontSize: 16, color: '#6B7280', textAlign: 'center', marginTop: 10, marginBottom: 30, lineHeight: 24 },
-  restartBtnLarge: { backgroundColor: '#111827', paddingHorizontal: 32, paddingVertical: 16, borderRadius: 30, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 5 },
-  restartBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-
-  // ➤ MODAL STYLES
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: MODAL_PADDING, paddingTop: 12, height: SCREEN_HEIGHT * 0.88 },
-  modalDragHandle: { width: 40, height: 5, backgroundColor: '#E5E7EB', borderRadius: 3, alignSelf: 'center', marginBottom: 15 },
-  closeModalBtn: { position: 'absolute', top: 15, right: 20, zIndex: 10 },
-  modalScrollView: { flex: 1 },
-  
-  imageGalleryContainer: { width: IMAGE_WIDTH, height: 240, marginBottom: 16, borderRadius: 20, overflow: 'hidden', backgroundColor: '#000', position: 'relative' },
-  imageSlide: { width: IMAGE_WIDTH, height: 240, justifyContent: 'center', alignItems: 'center' },
-  previewImage: { width: '100%', height: '100%' },
-  
-  genderBadge: { position: 'absolute', bottom: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.7)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  genderBadgeText: { color: '#fff', fontWeight: 'bold', fontSize: 10 },
-  
-  paginationContainer: { position: 'absolute', bottom: 10, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-
-  previewCommonName: { fontSize: 24, fontWeight: '900', color: '#111827' },
-  previewBengaliName: { fontSize: 18, color: '#2F855A', fontWeight: '700', marginTop: 2 },
-  previewSciName: { fontSize: 14, color: '#6B7280', fontStyle: 'italic', marginBottom: 10 },
-  badgeRow: { flexDirection: 'row', marginBottom: 15 },
-  badge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, marginRight: 8 },
-  badgeText: { fontSize: 11, fontWeight: 'bold' },
-  divider: { height: 1, backgroundColor: '#E5E7EB', marginVertical: 15 },
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: '#F9FAFB', borderRadius: 12, padding: 15, marginBottom: 20 },
-  statItem: { width: '50%', marginBottom: 12 },
-  statLabel: { fontSize: 11, color: '#6B7280', marginBottom: 2 },
-  statValue: { fontSize: 13, fontWeight: '700', color: '#1F2937' },
-  sectionTitle: { fontSize: 18, fontWeight: '800', color: '#111827', marginBottom: 8 },
-  descriptionText: { fontSize: 15, color: '#4B5563', lineHeight: 24, marginBottom: 15 },
-  detailBlock: { marginBottom: 15 },
-  noteBox: { backgroundColor: '#FFFBEB', padding: 15, borderRadius: 12, borderWidth: 1, borderColor: '#FEF3C7' },
-  fixedFooter: { paddingTop: 15, borderTopWidth: 1, borderTopColor: '#F3F4F6', backgroundColor: '#fff' },
-  selectButton: { backgroundColor: '#2F855A', borderRadius: 16, height: 58, alignItems: 'center', justifyContent: 'center', shadowColor: '#2F855A', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 5 },
-  selectButtonText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  /* preview sheet */
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 24, paddingTop: 14 },
+  modalDragHandle: { width: 44, height: 5, backgroundColor: '#E5E7EB', borderRadius: 3, alignSelf: 'center', marginBottom: 14 },
+  closeModalBtn: { position: 'absolute', top: 16, right: 16, zIndex: 10 },
+  imageGalleryContainer: { height: 230, backgroundColor: '#F3F4F6', borderRadius: 22, overflow: 'hidden', marginBottom: 18 },
+  dotsRow: { position: 'absolute', bottom: 10, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 5 },
+  photoDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(11,31,20,0.25)' },
+  photoDotActive: { width: 18, backgroundColor: COLORS.green },
+  previewCommonName: { fontSize: 25, fontWeight: '800', color: COLORS.deep, letterSpacing: -0.5 },
+  previewBengaliName: { fontSize: 16, color: COLORS.green, fontWeight: '700', marginTop: 2 },
+  previewSciName: { fontSize: 14.5, fontStyle: 'italic', color: COLORS.muted, marginTop: 2, marginBottom: 14 },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 },
+  badge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
+  badgeText: { fontSize: 12.5, fontWeight: '800' },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 18 },
+  statItem: { width: '48%', backgroundColor: COLORS.page, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: '#E5EDE6', gap: 3 },
+  statLabel: { fontSize: 12, color: COLORS.muted, fontWeight: '600', marginTop: 4 },
+  statValue: { fontSize: 14.5, color: COLORS.deep, fontWeight: '800' },
+  sectionTitle: { fontSize: 18, fontWeight: '800', color: COLORS.deep, marginBottom: 8, letterSpacing: -0.3 },
+  descriptionText: { fontSize: 14.5, color: '#4B5563', lineHeight: 23 },
+  fixedFooter: { paddingTop: 14, borderTopWidth: 1, borderTopColor: '#EEF2EE' },
+  selectButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: COLORS.primary, borderRadius: 27, height: 54 },
+  selectButtonText: { color: '#fff', fontSize: 16.5, fontWeight: '800' },
 });
 
 export default BirdIdWizardScreen;

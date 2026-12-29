@@ -1,4 +1,9 @@
 {
   "name": "BirdTrailsApp",
-  "displayName": "BirdTrailsApp"
+  "displayName": "BirdTrailsApp",
+  "extra": {
+    "eas": {
+      "projectId": "22dc7422-4e07-487c-90bf-780108ed07f1"
+    }
+  }
 }
